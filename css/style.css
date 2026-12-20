@@ -412,6 +412,17 @@ body {
   transition: background 0.15s;
 }
 #float-toolbar button:hover { background: #f3f4f6; }
+/* 文字按鈕（刪除／複製／貼上）：加大觸控範圍 */
+#float-toolbar button {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gray-700);
+  padding: 8px 12px;
+  min-height: 36px;
+  font-family: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+#float-toolbar #ft-delete { color: #dc2626; }
 
 .canvas-wrap canvas {
   border-radius: 8px;

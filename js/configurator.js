@@ -890,9 +890,16 @@ function _updateFloatToolbar() {
   const scaleY = canvasEl.offsetHeight / canvas2d.getHeight();
   const objCenterX = canvasEl.offsetLeft + (br.left + br.width  / 2) * scaleX;
   const objTopY    = canvasEl.offsetTop  +  br.top * scaleY - 44;
-  toolbar.style.left    = objCenterX + 'px';
-  toolbar.style.top     = Math.max(4, objTopY) + 'px';
+  // 「貼上」只在選取文字框時顯示（圖片物件只有刪除、複製）
+  const pasteBtn = document.getElementById('ft-paste');
+  if (pasteBtn) pasteBtn.style.display = (obj.type === 'textbox') ? '' : 'none';
   toolbar.style.display = 'flex';
+  // 工具列變寬後，水平方向夾在畫布範圍內，避免靠邊時被切到畫面外
+  const half = toolbar.offsetWidth / 2;
+  const minX = canvasEl.offsetLeft + half;
+  const maxX = canvasEl.offsetLeft + canvasEl.offsetWidth - half;
+  toolbar.style.left = (maxX >= minX ? Math.min(Math.max(objCenterX, minX), maxX) : objCenterX) + 'px';
+  toolbar.style.top  = Math.max(4, objTopY) + 'px';
 }
 
 function _hideFloatToolbar() {
