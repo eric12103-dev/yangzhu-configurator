@@ -205,7 +205,7 @@
           </div>
 
           <div class="tool-actions">
-            <button class="btn btn-danger btn-sm" onclick="clear2D()">清空重來</button>
+            <button id="btn-clear-all" class="btn btn-danger btn-sm" onclick="clear2D()">清空重來</button>
             <button id="btn-mirror-lightbox" class="btn btn-secondary btn-sm" onclick="mirrorLightboxImage()" style="display:none;">⇆ 鏡射到另一側</button>
             <button id="btn-copy-lightbox" class="btn btn-secondary btn-sm" onclick="copyLightboxImage()" style="display:none;">⧉ 複製到另一側</button>
           </div>
@@ -232,7 +232,7 @@
                    oninput="onRotateSlider(this.value)">
           </div>
 
-          <div style="display:flex;gap:8px;">
+          <div id="row-undo-redo" style="display:flex;gap:8px;">
             <button id="btn-undo" class="btn btn-secondary btn-sm" onclick="undo2D()" disabled title="復原 (Ctrl+Z)" style="flex:1;">↩ 復原</button>
             <button id="btn-redo" class="btn btn-secondary btn-sm" onclick="redo2D()" disabled title="取消復原 (Ctrl+Y)" style="flex:1;">↪ 取消復原</button>
           </div>
@@ -412,7 +412,7 @@
 
 <!-- ─── Scripts ──────────────────────────── -->
 <script src="js/products.js?v=2"></script>
-<script src="js/preview2d.js?v=17"></script>
+<script src="js/preview2d.js?v=18"></script>
 <script src="js/mockup.js"></script>
 <script src="js/rembg_client.js?v=4"></script>
 <script src="js/configurator.js?v=12"></script>

@@ -27,6 +27,22 @@ function _updateUndoRedoBtns() {
   const r = document.getElementById('btn-redo');
   if (u) u.disabled = _historyStack.length < 2;
   if (r) r.disabled = _redoStack.length === 0;
+  _syncEditToolButtons();
+}
+
+// 隨行杯／馬克杯／行動電源：還沒按過「+ 新增文字」（畫面沒有文字、也沒有任何編輯紀錄）時，
+// 隱藏「清空重來」「復原」「取消復原」；其他商品一律顯示、維持原樣
+function _syncEditToolButtons() {
+  const clearBtn = document.getElementById('btn-clear-all');
+  const row      = document.getElementById('row-undo-redo');
+  if (!clearBtn || !row) return;
+  let show = true;
+  if (canvas2d && typeof _isThermosLikeProduct === 'function' && _isThermosLikeProduct()) {
+    show = canvas2d.getObjects().some(o => o.selectable) ||
+           _historyStack.length >= 2 || _redoStack.length > 0;   // 刪光文字後仍保留，才能復原
+  }
+  clearBtn.style.display = show ? '' : 'none';
+  row.style.display      = show ? 'flex' : 'none';
 }
 
 function _restoreFromJSON(jsonStr) {
@@ -133,6 +149,7 @@ function init2DCanvas(productId) {
 
   // 隨行杯／馬克杯／行動電源（手機）：印刷框以外的區域可上下左右捲動頁面
   if (isThermosLike && typeof _enableTouchScrollOutsideLabel === 'function') _enableTouchScrollOutsideLabel();
+  _syncEditToolButtons();   // 依商品重設「清空重來／復原／取消復原」的顯示（非隨行杯類一律顯示）
 
   const wrap = document.getElementById('canvas-2d-wrap');
   if (wrap) {
@@ -601,6 +618,7 @@ function drawProductOutline(w, h) {
 function addDefaultElements() {
   canvas2d.renderAll();
   _historyStack = []; _redoStack = [];
+  _updateUndoRedoBtns();   // 重設後同步按鈕顯示（隨行杯類：尚無文字時隱藏）
   if (typeof _loadDraft === 'function') _loadDraft();
   setTimeout(() => { _saveHistory(); }, 300);
 }
@@ -1949,6 +1967,7 @@ function loadCanvas2DObjectsKeepBg(json) {
     canvas2d.backgroundColor = keepCol;
     // 還原時丟掉只有提示字的空文字框
     canvas2d.getObjects().filter(o => o.type === 'textbox' && !o.text).forEach(o => canvas2d.remove(o));
+    _syncEditToolButtons();               // 還原出文字後，顯示清空／復原按鈕
     _updateTextOpacity();                 // 換色後重新判斷哪些文字超出印刷框
     canvas2d.renderAll();
   });
