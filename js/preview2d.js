@@ -48,7 +48,19 @@ function _syncEditToolButtons() {
 function _restoreFromJSON(jsonStr) {
   if (!canvas2d) return;
   _historyLock = true;
-  canvas2d.loadFromJSON(JSON.parse(jsonStr), () => {
+  const data = JSON.parse(jsonStr);
+  // 隨行杯／馬克杯／行動電源：復原只還原文字，瓶身背景（顏色）固定為目前選的，不被快照覆蓋
+  // （快照內含背景圖；loadFromJSON 又會先清掉背景，所以要先記下、還原後補回）
+  const keepBg  = (typeof _isThermosLikeProduct === 'function') && _isThermosLikeProduct();
+  const keepImg = canvas2d.backgroundImage;
+  const keepCol = canvas2d.backgroundColor;
+  if (keepBg) { delete data.backgroundImage; delete data.background; }
+  canvas2d.loadFromJSON(data, () => {
+    if (keepBg) {
+      canvas2d.backgroundImage = keepImg;
+      canvas2d.backgroundColor = keepCol;
+      if (typeof _updateTextOpacity === 'function') _updateTextOpacity();   // 復原後重新判斷框外文字
+    }
     canvas2d.renderAll();
     _historyLock = false;
     _updateUndoRedoBtns();
