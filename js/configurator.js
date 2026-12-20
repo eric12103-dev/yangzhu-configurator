@@ -847,6 +847,13 @@ function updateSelectedFont(font) {
     const normPad = (typeof _normPadding === 'function') ? _normPadding(font, obj.fontSize, 6) : 6;
     obj.set({ fontFamily: font, padding: normPad });
     canvas2d.renderAll();
+    // 隨行杯／馬克杯／行動電源：換字型後重新換行、縮字、限制在印刷框內
+    if (typeof _isThermosLikeProduct === 'function' && _isThermosLikeProduct()) {
+      _fitTextInLabel(obj);
+      if (typeof _updateTextOpacity === 'function') _updateTextOpacity();
+      canvas2d.renderAll();
+      return;
+    }
     // 重新貼合寬度
     if (obj._textLines && obj._textLines.length) {
       let maxW = 0;

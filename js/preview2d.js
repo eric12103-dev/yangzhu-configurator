@@ -203,8 +203,19 @@ function init2DCanvas(productId) {
     if (typeof _hideFloatToolbar === 'function') _hideFloatToolbar();
   });
   canvas2d.on('object:scaling', e => {
-    if (isThermosLike && e.target && e.target.type === 'textbox') e.target.set('hasBorders', true);
+    if (isThermosLike && e.target && e.target.type === 'textbox') {
+      e.target.set('hasBorders', true);
+      _constrainTextScale(e.target);   // 放大到碰印刷框就停住
+    }
     if (typeof _updateFloatToolbar === 'function') _updateFloatToolbar();
+  });
+  // 隨行杯：旋轉不可超出印刷框；按下時記住目前角度，超出時退回
+  canvas2d.on('object:rotating', e => {
+    if (isThermosLike && e.target && e.target.type === 'textbox') _constrainTextRotate(e.target);
+    if (typeof _updateFloatToolbar === 'function') _updateFloatToolbar();
+  });
+  canvas2d.on('mouse:down', e => {
+    if (isThermosLike && e.target && e.target.type === 'textbox') e.target._guardAngle = e.target.angle || 0;
   });
   canvas2d.on('object:modified', e => {
     if (typeof _updateFloatToolbar === 'function') _updateFloatToolbar();
@@ -252,26 +263,10 @@ function init2DCanvas(productId) {
     if (typeof _saveDraft === 'function') _saveDraft();
   });
   canvas2d.on('text:changed', () => {
-    // 隨行杯：文字橫向自動展開，不換行（手動 Enter 仍可換行）
+    // 隨行杯：文字限制在印刷框內——超過框寬自動換行，超過框高自動縮小字級（手動 Enter 仍可換行）
     if (isThermosLike) {
       const obj = canvas2d.getActiveObject();
-      if (obj && obj.type === 'textbox') {
-        // 依目前字體與文字內容重新計算 padding
-        const newPad = _normPadding(obj.fontFamily, obj.fontSize, 6, obj.text || '');
-        obj.set('padding', newPad);
-        obj.set('width', 10000);
-        if (typeof obj.initDimensions === 'function') obj.initDimensions();
-        let maxW = 0;
-        const lines = obj._textLines || [];
-        for (let i = 0; i < lines.length; i++) {
-          const lw = obj.getLineWidth(i);
-          if (lw > maxW) maxW = lw;
-        }
-        const margin = 3;
-        const fittedW = Math.max(Math.ceil(maxW) + 2, Math.ceil(maxW) + 2 * margin - 2 * newPad);
-        obj.set('width', fittedW);
-        obj.setCoords();
-      }
+      if (obj && obj.type === 'textbox') _fitTextInLabel(obj);
     }
     _updateTextOpacity();
     canvas2d.requestRenderAll();
@@ -289,6 +284,7 @@ function init2DCanvas(productId) {
     if (isThermosLike && obj.type === 'textbox') {
       obj.set('hasBorders', true);
       _showLabelBorder = true;
+      _clampTextInLabel(obj);   // 拖曳時不可離開印刷框
     }
     // 圓形皮革：圖片跨越兩圓中線時自動切換 clipPath，不限制邊界
     // 御守皮革／圓形小燈箱：圖片可自由移動，clip path 處理可見範圍，不限制邊界
@@ -688,6 +684,11 @@ function _doAddText2D(text, color, size, font, role) {
   }
   canvas2d.setActiveObject(t);
   canvas2d.renderAll();
+  if (isThermos && typeof _fitTextInLabel === 'function') {
+    // 隨行杯／馬克杯／行動電源：換行、縮字、限制在印刷框內（含貼上的長文字）
+    _fitTextInLabel(t);
+    canvas2d.renderAll();
+  } else
   // 調整文字框寬度，讓選取框緊貼文字（補償 padding 對選取框寬度的影響）
   // 目標：選取框寬 = maxW + 2×margin，即 t.width + 2×_pad = maxW + 2×margin
   if (t._textLines && t._textLines.length) {
@@ -1044,6 +1045,123 @@ function _updateTextOpacity() {
                     (br.top  + br.height) > laBottom + 1;
     obj.opacity = outside ? 0.35 : 1.0;
   });
+}
+
+// ─── 隨行杯／馬克杯／行動電源：文字一律限制在印刷框（虛線框）內 ──────────────
+// 規則：①超過框寬自動換行 ②超過框高自動縮小字級 ③拖曳／縮放／旋轉都不能超出框
+// 量測一律用 getBoundingRect(true, true)，與 _updateTextOpacity 的判斷標準一致
+
+function _isThermosLikeProduct() {
+  return !!(currentProduct && currentProduct.labelArea &&
+    ['thermos', 'mug', 'power_bank'].includes(currentProduct.id));
+}
+
+// 印刷框（canvas 像素座標）
+function _labelRectPx() {
+  if (!canvas2d || !_isThermosLikeProduct()) return null;
+  const la = currentProduct.labelArea;
+  const w = canvas2d.getWidth(), h = canvas2d.getHeight();
+  const l = w * la.xRatio, t = h * la.yRatio, rw = w * la.wRatio, rh = h * la.hRatio;
+  return { l, t, r: l + rw, b: t + rh, w: rw, h: rh };
+}
+
+// 把文字平移進印刷框（尺寸本來就放得下時才有意義）
+function _clampTextInLabel(obj) {
+  const R = _labelRectPx();
+  if (!R || !obj) return;
+  obj.setCoords();
+  const br = obj.getBoundingRect(true, true);
+  let dx = 0, dy = 0;
+  if (br.width > R.w)               dx = (R.l + R.w / 2) - (br.left + br.width / 2);   // 放不下：置中
+  else if (br.left < R.l)           dx = R.l - br.left;
+  else if (br.left + br.width > R.r) dx = R.r - (br.left + br.width);
+  if (br.height > R.h)              dy = (R.t + R.h / 2) - (br.top + br.height / 2);
+  else if (br.top < R.t)            dy = R.t - br.top;
+  else if (br.top + br.height > R.b) dy = R.b - (br.top + br.height);
+  if (dx || dy) {
+    obj.set({ left: obj.left + dx, top: obj.top + dy });
+    obj.setCoords();
+  }
+}
+
+// 文字框寬度：先貼合文字，超過框寬就縮窄文字框，讓文字自動換行
+function _wrapTextToLabel(obj, R) {
+  const margin = 3;
+  const pad = obj.padding || 0;
+  const widest = () => {
+    let m = 0;
+    const lines = obj._textLines || [];
+    for (let i = 0; i < lines.length; i++) { const lw = obj.getLineWidth(i); if (lw > m) m = lw; }
+    return m;
+  };
+  const hug = (m) => Math.max(Math.ceil(m) + 2, Math.ceil(m) + 2 * margin - 2 * pad);
+
+  obj.set('width', 10000); obj.initDimensions();            // 先量不換行的自然寬度
+  obj.set('width', hug(widest())); obj.initDimensions();
+
+  for (let i = 0; i < 6; i++) {                              // 外框寬與文字框寬成線性，數次逼近
+    obj.setCoords();
+    const over = obj.getBoundingRect(true, true).width - R.w;
+    if (over <= 0) break;
+    const sx = Math.abs(obj.scaleX) || 1;
+    const next = Math.floor(obj.width - over / sx) - 1;
+    if (next < 1) break;
+    const before = obj.width;
+    obj.set('width', next); obj.initDimensions();
+    if (obj.width >= before) break;                          // 已到最小可換行寬度（單一字／單字太長）
+  }
+  obj.set('width', Math.min(obj.width, hug(widest())));      // 換行後依最寬行重新貼合
+  obj.initDimensions();
+}
+
+// 主流程：換行 → 超高就縮小字級 → 平移回框內
+function _fitTextInLabel(obj) {
+  const R = _labelRectPx();
+  if (!R || !obj || obj.type !== 'textbox') return;
+  const MIN_FS = 8;
+  if (!obj._baseFontSize) obj._baseFontSize = obj.fontSize;   // 使用者原本的字級；刪字後可自動放大回來
+  // 中日韓逐字換行；純英文依單字換行
+  obj.splitByGrapheme = /[\u2E80-\u9FFF\uAC00-\uD7AF\uFF00-\uFFEF]/.test(obj.text || '');
+  let fs = obj._baseFontSize;
+  for (let guard = 0; guard < 80; guard++) {
+    obj.set('fontSize', fs);
+    obj.set('padding', _normPadding(obj.fontFamily, fs, 6, obj.text || ''));
+    _wrapTextToLabel(obj, R);
+    obj.setCoords();
+    const br = obj.getBoundingRect(true, true);
+    if ((br.width <= R.w && br.height <= R.h) || fs <= MIN_FS) break;
+    fs = Math.max(MIN_FS, Math.min(fs - 1, Math.floor(fs * 0.94)));
+  }
+  _clampTextInLabel(obj);
+}
+
+// 縮放：放大到碰框就停住
+function _constrainTextScale(obj) {
+  const R = _labelRectPx();
+  if (!R || !obj) return;
+  obj.setCoords();
+  const br = obj.getBoundingRect(true, true);
+  const f = Math.min(R.w / br.width, R.h / br.height);
+  if (f < 1) {
+    obj.set({ scaleX: obj.scaleX * f, scaleY: obj.scaleY * f });
+    obj.setCoords();
+  }
+  _clampTextInLabel(obj);
+}
+
+// 旋轉：轉到會超出框時，退回上一個合法角度
+function _constrainTextRotate(obj) {
+  const R = _labelRectPx();
+  if (!R || !obj) return;
+  obj.setCoords();
+  const br = obj.getBoundingRect(true, true);
+  if (br.width > R.w + 1 || br.height > R.h + 1) {
+    obj.set('angle', obj._guardAngle || 0);
+    obj.setCoords();
+  } else {
+    obj._guardAngle = obj.angle;
+  }
+  _clampTextInLabel(obj);
 }
 
 // ─── 取得 DataURL（含 SVG 框線合成，供預覽與送出用）─────────────
