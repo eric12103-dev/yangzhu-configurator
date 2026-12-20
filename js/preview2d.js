@@ -495,8 +495,8 @@ function init2DCanvas(productId) {
       img.set({ scaleX: cw / img.width, scaleY: ch / img.height });
       canvas2d.setBackgroundImage(img, () => {
         const _savedJSON = (typeof STATE !== 'undefined') ? STATE.canvasJSON : null;
-        if (_savedJSON && typeof loadCanvas2DJSON === 'function') {
-          loadCanvas2DJSON(_savedJSON);
+        if (_savedJSON && typeof loadCanvas2DObjectsKeepBg === 'function') {
+          loadCanvas2DObjectsKeepBg(_savedJSON);
         } else {
           addDefaultElements();
         }
@@ -512,8 +512,8 @@ function init2DCanvas(productId) {
       img.set({ scaleX: cw / img.width, scaleY: ch / img.height });
       canvas2d.setBackgroundImage(img, () => {
         const _savedJSON = (typeof STATE !== 'undefined') ? STATE.canvasJSON : null;
-        if (_savedJSON && typeof loadCanvas2DJSON === 'function') {
-          loadCanvas2DJSON(_savedJSON);
+        if (_savedJSON && typeof loadCanvas2DObjectsKeepBg === 'function') {
+          loadCanvas2DObjectsKeepBg(_savedJSON);
         } else {
           addDefaultElements();
         }
@@ -530,8 +530,8 @@ function init2DCanvas(productId) {
         img.set({ scaleX: cw / img.width, scaleY: ch / img.height });
         canvas2d.setBackgroundImage(img, () => {
           const _savedJSON = (typeof STATE !== 'undefined') ? STATE.canvasJSON : null;
-          if (_savedJSON && typeof loadCanvas2DJSON === 'function') {
-            loadCanvas2DJSON(_savedJSON);
+          if (_savedJSON && typeof loadCanvas2DObjectsKeepBg === 'function') {
+            loadCanvas2DObjectsKeepBg(_savedJSON);
           } else {
             addDefaultElements();
           }
@@ -1697,6 +1697,23 @@ function getCanvas2DJSON() {
 function loadCanvas2DJSON(json) {
   if (!canvas2d || !json) return;
   canvas2d.loadFromJSON(json, function() {
+    canvas2d.renderAll();
+  });
+}
+
+// 隨行杯／馬克杯／行動電源：還原已編輯的文字，但保留「目前選的顏色」的瓶身背景
+// （存檔 JSON 內含舊顏色的背景圖，直接還原會讓背景變回舊顏色）
+function loadCanvas2DObjectsKeepBg(json) {
+  if (!canvas2d || !json) return;
+  const keepImg = canvas2d.backgroundImage;
+  const keepCol = canvas2d.backgroundColor;
+  const objsOnly = Object.assign({}, typeof json === 'string' ? JSON.parse(json) : json);
+  delete objsOnly.backgroundImage;
+  delete objsOnly.background;
+  canvas2d.loadFromJSON(objsOnly, function() {
+    canvas2d.backgroundImage = keepImg;   // loadFromJSON 內部 clear() 會清掉背景，這裡補回
+    canvas2d.backgroundColor = keepCol;
+    _updateTextOpacity();                 // 換色後重新判斷哪些文字超出印刷框
     canvas2d.renderAll();
   });
 }
