@@ -263,6 +263,14 @@ function init2DCanvas(productId) {
     _saveHistory();
     if (typeof _saveDraft === 'function') _saveDraft();
   });
+  // 空文字框（只有提示字、沒輸入內容）離開編輯時自動移除，避免留下看不見的空框
+  canvas2d.on('text:editing:exited', e => {
+    const o = e.target;
+    if (!isThermosLike || !o || o.type !== 'textbox' || o.text) return;
+    setTimeout(() => {
+      if (canvas2d && canvas2d.getObjects().includes(o)) { canvas2d.remove(o); canvas2d.requestRenderAll(); }
+    }, 0);
+  });
   canvas2d.on('text:changed', () => {
     // 隨行杯：文字限制在印刷框內——超過框寬自動換行，超過框高自動縮小字級（手動 Enter 仍可換行）
     if (isThermosLike) {
@@ -393,6 +401,22 @@ function init2DCanvas(productId) {
     const ctx = canvas2d.contextContainer;
     const w   = canvas2d.getWidth();
     const h   = canvas2d.getHeight();
+
+    // 空文字框：畫淡灰色「新增文字」提示（只畫在畫面上；匯出時 _suppressOverlay 會跳過，不會進入輸出）
+    canvas2d.getObjects().forEach(o => {
+      if (o.type !== 'textbox' || o.text || o.visible === false) return;
+      const c = o.getCenterPoint();
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate((o.angle || 0) * Math.PI / 180);
+      ctx.scale(o.scaleX || 1, o.scaleY || 1);
+      ctx.fillStyle = 'rgba(100,100,100,0.45)';
+      ctx.font = `${o.fontSize}px "${o.fontFamily}"`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('新增文字', 0, 0);
+      ctx.restore();
+    });
 
     // 隨行杯：在印刷範圍內補繪 100% 不透明（框外保持 35%，框內恢復全色）
     if (isThermosLike && currentProduct.labelArea) {
@@ -623,7 +647,8 @@ function _normPadding(font, fontSize, basePad, textSample) {
 // title   → 上方 25% 處
 // subtitle → 下方 75% 處
 function addText2D(text, color = '#333333', size = null, font = 'Noto Sans TC', role = 'title') {
-  if (!canvas2d || !text) return;
+  // 允許空字串：建立空文字框，由 after:render 畫「新增文字」提示
+  if (!canvas2d || text === undefined || text === null) return;
 
   // 確保字體已載入（對中文字體尤其重要）
   document.fonts.load(`16px "${font}"`).then(() => {
@@ -1133,6 +1158,16 @@ function _fitTextInLabel(obj) {
   if (!R || !obj || obj.type !== 'textbox') return;
   const MIN_FS = 8;
   if (!obj._baseFontSize) obj._baseFontSize = obj.fontSize;   // 使用者原本的字級；刪字後可自動放大回來
+  if (!obj.text) {
+    // 空文字框：還原原本字級，寬度留給「新增文字」提示字（提示字由 after:render 繪製，不是文字內容）
+    obj.set('fontSize', obj._baseFontSize);
+    obj.set('padding', _normPadding(obj.fontFamily, obj._baseFontSize, 6, ''));
+    obj.set('width', Math.ceil(obj._baseFontSize * 4.4));
+    obj.initDimensions();
+    obj.setCoords();
+    _clampTextInLabel(obj);
+    return;
+  }
   // 中日韓逐字換行；純英文依單字換行
   obj.splitByGrapheme = /[\u2E80-\u9FFF\uAC00-\uD7AF\uFF00-\uFFEF]/.test(obj.text || '');
   let fs = obj._baseFontSize;
@@ -1912,6 +1947,8 @@ function loadCanvas2DObjectsKeepBg(json) {
   canvas2d.loadFromJSON(objsOnly, function() {
     canvas2d.backgroundImage = keepImg;   // loadFromJSON 內部 clear() 會清掉背景，這裡補回
     canvas2d.backgroundColor = keepCol;
+    // 還原時丟掉只有提示字的空文字框
+    canvas2d.getObjects().filter(o => o.type === 'textbox' && !o.text).forEach(o => canvas2d.remove(o));
     _updateTextOpacity();                 // 換色後重新判斷哪些文字超出印刷框
     canvas2d.renderAll();
   });

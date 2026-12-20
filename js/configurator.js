@@ -776,7 +776,8 @@ function _getDefaultTextColor() {
 function addFreeText() {
   if (!canvas2d) return;
   const font = document.getElementById('free-font-select')?.value || '(中英)標準體';
-  addText2D('新增文字', _getDefaultTextColor(), null, font, 'ft_' + Date.now());
+  // 建立「空」文字框；畫面上的「新增文字」只是淡灰色提示（畫在 canvas 疊加層，不是文字內容）
+  addText2D('', _getDefaultTextColor(), null, font, 'ft_' + Date.now());
   // 字體非同步載入，等完成後進入編輯模式
   setTimeout(() => {
     const obj = canvas2d.getActiveObject();
