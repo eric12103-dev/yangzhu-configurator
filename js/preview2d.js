@@ -1186,7 +1186,8 @@ function _wrapTextToLabel(obj, R) {
 function _fitTextInLabel(obj) {
   const R = _labelRectPx();
   if (!R || !obj || obj.type !== 'textbox') return;
-  const MIN_FS = 8;
+  // 字級下限只是防呆：印刷框小（馬克杯、行動電源）時，長文必須能一路縮到放得下為止
+  const MIN_FS = 2;
   if (!obj._baseFontSize) obj._baseFontSize = obj.fontSize;   // 使用者原本的字級；刪字後可自動放大回來
   if (!obj.text) {
     // 空文字框：還原原本字級，寬度留給「新增文字」提示字（提示字由 after:render 繪製，不是文字內容）
