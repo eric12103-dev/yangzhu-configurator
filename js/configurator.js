@@ -59,7 +59,40 @@ function goStep(n) {
 
   STATE.step = n;
   renderStep();
+  _pushNav();
 }
+
+// ─── 瀏覽器上一頁／下一頁支援（只管換頁紀錄，不動各商品邏輯）──────
+let _navFromPop = false;   // true = 由瀏覽器返回觸發，不再新增歷史紀錄
+let _gridParent = null;    // 目前商品列表所在分類（null = 最上層）
+
+function _navState() { return { step: STATE.step, parent: _gridParent }; }
+
+function _pushNav() {
+  if (_navFromPop) return;
+  const cur = history.state;
+  // 與目前紀錄相同就不重複新增
+  if (cur && cur.step === STATE.step && cur.parent === _gridParent) return;
+  history.pushState(_navState(), '');
+}
+
+window.addEventListener('popstate', (e) => {
+  const s = e.state || { step: 1, parent: null };
+  let target = s.step || 1;
+  // 重新整理後 STATE 已清空，無法停在需要商品／規格的步驟 → 退回第 1 步
+  if ((target > 1 && !STATE.productId) || (target > 2 && !STATE.materialId)) target = 1;
+  if (target > getTotalSteps()) target = getTotalSteps();
+
+  _navFromPop = true;
+  try {
+    if (target === 1) renderProductGrid(s.parent || null);
+    // 走 goStep，離開編輯步驟時才會照常保存設計快照
+    if (target !== STATE.step) goStep(target);
+  } finally {
+    _navFromPop = false;
+  }
+  if (target !== s.step) history.replaceState(_navState(), '');
+});
 
 function nextStep() { goStep(STATE.step + 1); }
 function prevStep() { goStep(STATE.step - 1); }
@@ -343,6 +376,7 @@ function promptPassword(productId, callback) {
 // ─── Step 1：選產品 ────────────────────────────────────────
 function renderProductGrid(parentId) {
   parentId = parentId || null;
+  _gridParent = parentId;
   const grid = document.getElementById('product-grid');
   const subtitle = document.getElementById('product-grid-subtitle');
   if (!grid) return;
@@ -401,6 +435,7 @@ function renderProductGrid(parentId) {
   }).join('');
 
   grid.innerHTML = html;
+  _pushNav();   // 進入／離開「業務專區」也可用瀏覽器返回
 }
 
 function selectProduct(productId) {
@@ -1165,7 +1200,8 @@ async function submitDesign() {
 
 // ─── 初始化 ───────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
-  // 渲染產品卡片
+  // 渲染產品卡片（先登記第 1 頁為起始歷史紀錄，再渲染）
+  history.replaceState({ step: 1, parent: null }, '');
   renderProductGrid(null);
 
   // 綁定規格步驟事件（在切到 Step 2 時 render）
