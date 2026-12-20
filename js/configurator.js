@@ -954,8 +954,21 @@ function initPreviewStep() {
     if (mockupDiv) mockupDiv.style.display = 'none';
     if (btnMockup) btnMockup.style.display = '';
     if (flatEl) {
-      flatEl.innerHTML = dataURL
-        ? `<img src="${dataURL}" style="max-width:280px;border-radius:12px;box-shadow:0 4px 24px rgba(0,0,0,0.12);">`
+      // 確認頁顯示：文字一律 100% 不透明（編輯畫面超出框的 35% 提示只留在編輯步驟）
+      let displayURL = dataURL;
+      if (typeof canvas2d !== 'undefined' && canvas2d) {
+        const _txtObjs  = canvas2d.getObjects().filter(o => o.selectable);
+        const _savedOpa = _txtObjs.map(o => o.opacity);
+        _txtObjs.forEach(o => { o.opacity = 1; });
+        try { displayURL = get2DDataURL() || dataURL; }
+        finally {
+          _txtObjs.forEach((o, i) => { o.opacity = _savedOpa[i]; });   // 還原，不影響編輯與送出
+          canvas2d.renderAll();
+        }
+      }
+      flatEl.innerHTML = displayURL
+        ? `<img src="${displayURL}" style="max-width:280px;border-radius:12px;box-shadow:0 4px 24px rgba(0,0,0,0.12);">
+           <p style="max-width:420px;margin:14px auto 0;font-size:12px;line-height:1.6;color:var(--gray-400);">編輯框外的文字不會印刷，此預覽為商品示意圖，設計師會提供正確截圖給您確認</p>`
         : '<p style="color:var(--gray-400);">尚無設計圖，請返回編輯。</p>';
     }
     if (typeof get2DDataURLWithFrame === 'function') {
