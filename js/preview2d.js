@@ -1084,6 +1084,20 @@ function _clampTextInLabel(obj) {
   }
 }
 
+// 文字「沿著自己的橫向」還超出印刷框多少（文字框寬度單位；<=0 表示沒超出）
+// 考慮旋轉：轉 90° 時，文字的長度方向對應的是外框「高度」
+function _textWidthOver(obj, R) {
+  obj.setCoords();
+  const br  = obj.getBoundingRect(true, true);
+  const rad = (obj.angle || 0) * Math.PI / 180;
+  const cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
+  const sx  = Math.abs(obj.scaleX) || 1;
+  let over = 0;
+  if (cos > 0.15 && br.width  > R.w) over = Math.max(over, (br.width  - R.w) / (sx * cos));
+  if (sin > 0.15 && br.height > R.h) over = Math.max(over, (br.height - R.h) / (sx * sin));
+  return over;
+}
+
 // 文字框寬度：先貼合文字，超過框寬就縮窄文字框，讓文字自動換行
 function _wrapTextToLabel(obj, R) {
   const margin = 3;
@@ -1099,12 +1113,10 @@ function _wrapTextToLabel(obj, R) {
   obj.set('width', 10000); obj.initDimensions();            // 先量不換行的自然寬度
   obj.set('width', hug(widest())); obj.initDimensions();
 
-  for (let i = 0; i < 6; i++) {                              // 外框寬與文字框寬成線性，數次逼近
-    obj.setCoords();
-    const over = obj.getBoundingRect(true, true).width - R.w;
+  for (let i = 0; i < 10; i++) {                             // 外框尺寸與文字框寬近似線性，數次逼近
+    const over = _textWidthOver(obj, R);
     if (over <= 0) break;
-    const sx = Math.abs(obj.scaleX) || 1;
-    const next = Math.floor(obj.width - over / sx) - 1;
+    const next = Math.floor(obj.width - over) - 1;
     if (next < 1) break;
     const before = obj.width;
     obj.set('width', next); obj.initDimensions();
@@ -1127,6 +1139,11 @@ function _fitTextInLabel(obj) {
     obj.set('fontSize', fs);
     obj.set('padding', _normPadding(obj.fontFamily, fs, 6, obj.text || ''));
     _wrapTextToLabel(obj, R);
+    // 沒有空白的長英數字串（網址、連續數字…）無法依單字拆開 → 改為逐字換行，不要用縮字硬塞
+    if (!obj.splitByGrapheme && _textWidthOver(obj, R) > 0) {
+      obj.splitByGrapheme = true;
+      _wrapTextToLabel(obj, R);
+    }
     obj.setCoords();
     const br = obj.getBoundingRect(true, true);
     if ((br.width <= R.w && br.height <= R.h) || fs <= MIN_FS) break;
