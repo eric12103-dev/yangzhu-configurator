@@ -801,9 +801,7 @@ async function pasteText2D() {
   if (!canvas2d) return;
   const obj = canvas2d.getActiveObject();
   if (obj && obj.type === 'textbox') {
-    if (!obj.isEditing) obj.enterEditing();
-    obj.insertChars(text);
-    canvas2d.requestRenderAll();
+    _insertPastedText(obj, text);   // 取代選取範圍／插在游標處，並套用框內限制（見 preview2d.js）
   } else {
     const font = document.getElementById('free-font-select')?.value || '(中英)標準體';
     addText2D(text, _getDefaultTextColor(), null, font, 'ft_' + Date.now());

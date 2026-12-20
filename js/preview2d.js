@@ -71,9 +71,7 @@ document.addEventListener('paste', e => {
   const text = (e.clipboardData?.getData('text/plain') || '').trim();
   if (!text) return;
   e.preventDefault();
-  active.enterEditing();
-  active.insertChars(text);
-  canvas2d.requestRenderAll();
+  _insertPastedText(active, text);
 });
 
 // 可用字體清單
@@ -1153,6 +1151,32 @@ function _fitTextInLabel(obj) {
     fs = Math.max(MIN_FS, Math.min(fs - 1, Math.floor(fs * 0.94)));
   }
   _clampTextInLabel(obj);
+}
+
+// 程式貼上文字（工具列／面板按鈕、Ctrl+V 共用）：
+// ①有選取範圍就取代、沒有就插在游標處；尚未進入編輯時接在文字尾端 ②貼完游標移到貼上內容後面
+// ③fabric 的 insertChars 不會自己觸發 text:changed，這裡手動通知 → 換行／縮字／框內限制／透明度／歷史紀錄
+// （注意：insertChars 不帶位置參數會把原有文字複製一份，一定要傳 start/end）
+function _insertPastedText(obj, text) {
+  if (!obj || obj.type !== 'textbox' || !text) return;
+  if (!obj.isEditing) {
+    obj.enterEditing();
+    const end = (obj._text || []).length;
+    obj.setSelectionStart(end);
+    obj.setSelectionEnd(end);
+  }
+  const a = Math.min(obj.selectionStart, obj.selectionEnd);
+  const b = Math.max(obj.selectionStart, obj.selectionEnd);
+  obj.insertChars(text, null, a, b);
+  const pos = a + fabric.util.string.graphemeSplit(text).length;
+  obj.setSelectionStart(pos);
+  obj.setSelectionEnd(pos);
+  obj.fire('changed');
+  if (canvas2d) {
+    canvas2d.fire('text:changed', { target: obj });
+    canvas2d.requestRenderAll();
+  }
+  if (typeof _updateFloatToolbar === 'function') _updateFloatToolbar();
 }
 
 // 縮放：放大到碰框就停住
