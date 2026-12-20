@@ -1295,6 +1295,36 @@ function _enableTouchScrollOutsideLabel() {
   }, { capture: true });
 }
 
+// ─── 點擊「印刷框以外」（含畫布外的頁面）→ 取消文字選取／結束編輯 ──────────────
+// fabric 只處理畫布內的點擊，點到畫布外的頁面不會取消；這裡在整個 document 補上。
+// 不取消的地方：文字工具列、左側文字工具面板、fabric 隱藏輸入框、印刷框內與選取文字的操作範圍（交給畫布）
+function _deselectTextOnOutsideTap(target, x, y) {
+  const cv = canvas2d;
+  if (!cv || !_isThermosLikeProduct()) return;
+  if (!cv.getActiveObject()) return;
+  const el = target && target.nodeType === 1 ? target : (target && target.parentElement);
+  if (!el || !el.closest) return;
+  if (el.closest('#float-toolbar, .design-tools') || el.tagName === 'TEXTAREA') return;
+  if (cv.wrapperEl && cv.wrapperEl.contains(el) && _touchInOperableZone(cv, x, y)) return;
+  cv.discardActiveObject();      // 會一併結束文字編輯、收起手機鍵盤
+  cv.requestRenderAll();
+}
+
+(function _installTapOutsideToDeselect() {
+  if (typeof document === 'undefined') return;
+  let start = null;
+  document.addEventListener('pointerdown', e => {
+    start = { x: e.clientX, y: e.clientY, target: e.target, id: e.pointerId };
+  }, true);
+  document.addEventListener('pointercancel', () => { start = null; }, true);   // 瀏覽器接手捲動 → 不是點擊
+  document.addEventListener('pointerup', e => {
+    const s = start; start = null;
+    if (!s || s.id !== e.pointerId) return;
+    if (Math.hypot(e.clientX - s.x, e.clientY - s.y) > 10) return;             // 拖曳不算點擊
+    _deselectTextOnOutsideTap(s.target, e.clientX, e.clientY);
+  }, true);
+})();
+
 // 旋轉：轉到會超出框時，退回上一個合法角度
 function _constrainTextRotate(obj) {
   const R = _labelRectPx();
