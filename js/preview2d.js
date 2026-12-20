@@ -1284,15 +1284,20 @@ function _enableTouchScrollOutsideLabel() {
   const cv = canvas2d;
   if (!cv || !cv.upperCanvasEl || !_isThermosLikeProduct()) return;
   const upper = cv.upperCanvasEl;
-  upper.style.touchAction = 'pan-x pan-y';
-  upper.style.msTouchAction = 'pan-x pan-y';
+  // pinch-zoom：允許雙指放大頁面（框外的觸碰不傳給 fabric，瀏覽器才能處理捲動與縮放）
+  upper.style.touchAction = 'pan-x pan-y pinch-zoom';
+  upper.style.msTouchAction = 'pan-x pan-y pinch-zoom';
   const host = cv.wrapperEl || upper.parentElement;
   if (!host) return;
   host.addEventListener('touchstart', (e) => {
     if (cv !== canvas2d) return;                         // 畫布已重建，舊監聽失效
-    const t = e.touches && e.touches[0];
-    if (!t || e.touches.length > 1) return;
-    if (!_touchInOperableZone(cv, t.clientX, t.clientY)) e.stopPropagation();   // 不交給 fabric → 頁面可捲動
+    const ts = e.touches;
+    if (!ts || !ts.length) return;
+    // 所有手指都在框外（含雙指縮放時第二根手指落下）→ 不交給 fabric，否則 fabric 的 preventDefault 會中斷頁面縮放
+    for (let i = 0; i < ts.length; i++) {
+      if (_touchInOperableZone(cv, ts[i].clientX, ts[i].clientY)) return;
+    }
+    e.stopPropagation();
   }, { capture: true });
 }
 
