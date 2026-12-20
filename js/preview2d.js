@@ -133,6 +133,9 @@ function init2DCanvas(productId) {
     backgroundColor: isThermosLike ? '#f0ece6' : (isThick ? null : '#ffffff')
   });
 
+  // 隨行杯／馬克杯／行動電源（手機）：印刷框以外的區域可上下左右捲動頁面
+  if (isThermosLike && typeof _enableTouchScrollOutsideLabel === 'function') _enableTouchScrollOutsideLabel();
+
   const wrap = document.getElementById('canvas-2d-wrap');
   if (wrap) {
     if (isThick && canvas2d && canvas2d.wrapperEl) {
@@ -1164,6 +1167,43 @@ function _constrainTextScale(obj) {
     obj.setCoords();
   }
   _clampTextInLabel(obj);
+}
+
+// ─── 手機觸控：只有「印刷框內／選取文字的操作範圍」交給畫布，其餘區域讓頁面照常捲動 ──────────
+// fabric 預設整塊畫布 touch-action:none 且每次 touchstart 都 preventDefault，手指碰到畫布就無法捲頁。
+// 作法：①upper canvas 改成允許捲動 ②在外層用捕獲階段攔截 touchstart，框外的觸碰不傳給 fabric
+//       （fabric 只有收到 touchstart 才會掛 document 的 touchmove 並 preventDefault，所以框外滑動可原生捲動）
+function _touchInOperableZone(cv, clientX, clientY) {
+  const R = _labelRectPx();
+  if (!R) return true;
+  const rect = cv.upperCanvasEl.getBoundingClientRect();
+  const k = (rect.width / cv.getWidth()) || 1;          // 畫面縮放比例
+  const x = (clientX - rect.left) / k, y = (clientY - rect.top) / k;
+  if (x >= R.l && x <= R.r && y >= R.t && y <= R.b) return true;           // 印刷框內
+  const a = cv.getActiveObject();                                            // 選取文字的控制點可能在框外
+  if (a) {
+    a.setCoords();
+    const b = a.getBoundingRect(true, true);
+    if (x >= b.left - 24 && x <= b.left + b.width + 24 &&
+        y >= b.top - 60 && y <= b.top + b.height + 24) return true;         // 上方多留旋轉點的位置
+  }
+  return false;
+}
+
+function _enableTouchScrollOutsideLabel() {
+  const cv = canvas2d;
+  if (!cv || !cv.upperCanvasEl || !_isThermosLikeProduct()) return;
+  const upper = cv.upperCanvasEl;
+  upper.style.touchAction = 'pan-x pan-y';
+  upper.style.msTouchAction = 'pan-x pan-y';
+  const host = cv.wrapperEl || upper.parentElement;
+  if (!host) return;
+  host.addEventListener('touchstart', (e) => {
+    if (cv !== canvas2d) return;                         // 畫布已重建，舊監聽失效
+    const t = e.touches && e.touches[0];
+    if (!t || e.touches.length > 1) return;
+    if (!_touchInOperableZone(cv, t.clientX, t.clientY)) e.stopPropagation();   // 不交給 fabric → 頁面可捲動
+  }, { capture: true });
 }
 
 // 旋轉：轉到會超出框時，退回上一個合法角度
